@@ -1,0 +1,33 @@
+# Keeps the free Supabase project awake. Supabase pauses free projects after about a week
+# with no activity; this calls a tiny read-only database function every 3 days.
+# You can also run it by hand: GitHub → Actions → "Keep Supabase awake" → Run workflow.
+name: Keep Supabase awake
+
+on:
+  schedule:
+    - cron: "17 3 */3 * *"   # every 3 days at 03:17 UTC (08:47 IST)
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # Same public URL and anon key the website uses (js/config.js); Row Level Security protects the data.
+      SUPABASE_URL: https://lbjyiuenirhxoydfnurw.supabase.co
+      SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxianlpdWVuaXJoeG95ZGZudXJ3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ5MjE2MDAsImV4cCI6MjExMDQ5NzYwMH0.R_B47JQpbtj5Fywh89IWckLkX9qDaBh-LPS3kspLmXU
+    steps:
+      - name: Ping the database
+        run: |
+          for attempt in 1 2 3; do
+            code=$(curl -sS -o response.txt -w "%{http_code}" -X POST "$SUPABASE_URL/rest/v1/rpc/keepalive" \
+              -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+              -H "Content-Type: application/json" -d '{}') || code=000
+            echo "Attempt $attempt: HTTP $code $(cat response.txt 2>/dev/null)"
+            if [ "$code" = "200" ]; then echo "Database is awake."; exit 0; fi
+            sleep 20
+          done
+          echo "::error::The database didn't answer. It may already be paused: restore it in the Supabase dashboard."
+          exit 1
